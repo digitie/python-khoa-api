@@ -41,7 +41,8 @@ def khoa_payload(
     num_of_rows: int = 10,
     total_count: int | None = None,
 ) -> dict[str, Any]:
-    inferred_total = len(item) if isinstance(item, list) else 1
+    # data.go.kr는 결과가 없으면 totalCount=0을 준다(행 없음 + totalCount>0은 형식 변경으로 본다).
+    inferred_total = len(item) if isinstance(item, list) else 0 if item is None else 1
     body: dict[str, Any] = {
         "pageNo": page_no,
         "numOfRows": num_of_rows,

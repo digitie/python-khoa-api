@@ -23,6 +23,37 @@ from khoa.exceptions import KhoaAuthError, KhoaNoDataError
 
 from .conftest import FakeResponse, FakeSession, khoa_payload
 
+# 원천은 값이 비어도 키를 보낸다. 형식 변경 감지는 모든 행에서 키가 없으면 실패로 본다.
+_BEACH_INDEX_VALUES: dict[str, Any] = {
+    "maxWvhgt": "0.5",
+    "avgWtem": "20.1",
+    "avgArtmp": "22.3",
+    "maxWspd": "3.2",
+    "opnStat": "개장",
+    "totalIndex": "3",
+}
+_OCEANS_VALUES: dict[str, Any] = {
+    "num": "1",
+    "beachWid": None,
+    "beachLen": None,
+    "beachKnd": None,
+    "linkAddr": None,
+    "linkNm": None,
+    "beachImg": None,
+    "linkTel": None,
+}
+
+
+def _jeju_beach(name: str) -> dict[str, Any]:
+    return {
+        **_OCEANS_VALUES,
+        "sidoNm": "제주",
+        "gugunNm": "제주시",
+        "staNm": name,
+        "lat": 33,
+        "lon": 126,
+    }
+
 
 class FakeVworldClient:
     def __init__(self, payload: Mapping[str, Any]) -> None:
@@ -115,7 +146,7 @@ async def test_aio_client_iterates_oceans_beach_info_pages() -> None:
         [
             FakeResponse(
                 _top_level_khoa_payload(
-                    {"sidoNm": "제주", "gugunNm": "제주시", "staNm": "A", "lat": 33, "lon": 126},
+                    _jeju_beach("A"),
                     total_count=1,
                 )
             )
@@ -236,6 +267,7 @@ async def test_beach_index_accepts_top_level_header_body_payload(fake_client_fac
         "lot": 126.513,
         "predcYmd": "2026-05-13",
         "predcNoonSeCd": "오전",
+        **_BEACH_INDEX_VALUES,
     }
     client, session = fake_client_factory(FakeResponse(_top_level_khoa_payload(row)))
 
@@ -257,6 +289,7 @@ async def test_beach_index_can_include_vworld_address(fake_client_factory):
         "lot": 129.159,
         "predcYmd": "2026-05-13",
         "predcNoonSeCd": "오전",
+        **_BEACH_INDEX_VALUES,
     }
     client, _session = fake_client_factory(FakeResponse(_top_level_khoa_payload([row, row])))
     vworld = FakeVworldClient(_vworld_address_payload())
@@ -290,6 +323,7 @@ async def test_abeach_index_awaits_async_vworld_client(fake_client_factory):
         "lot": 129.159,
         "predcYmd": "2026-05-13",
         "predcNoonSeCd": "오전",
+        **_BEACH_INDEX_VALUES,
     }
     client, _session = fake_client_factory(FakeResponse(_top_level_khoa_payload([row, row])))
     vworld = AsyncFakeVworldClient(_vworld_address_payload())
@@ -395,6 +429,7 @@ async def test_oceans_beach_info_calls_public_data_endpoint_and_returns_dto(fake
 @pytest.mark.asyncio
 async def test_oceans_beach_info_accepts_wrapped_live_payload(fake_client_factory):
     row = {
+        **_OCEANS_VALUES,
         "sidoNm": "충남",
         "gugunNm": "보령시",
         "staNm": "대천",
@@ -470,7 +505,7 @@ async def test_iter_oceans_beach_info_pages_scans_sido_pages(fake_client_factory
     client, session = fake_client_factory(
         FakeResponse(
             _top_level_khoa_payload(
-                [{"sidoNm": "제주", "gugunNm": "제주시", "staNm": "A", "lat": 33, "lon": 126}],
+                [_jeju_beach("A")],
                 page_no=1,
                 num_of_rows=1,
                 total_count=2,
@@ -478,7 +513,7 @@ async def test_iter_oceans_beach_info_pages_scans_sido_pages(fake_client_factory
         ),
         FakeResponse(
             _top_level_khoa_payload(
-                [{"sidoNm": "제주", "gugunNm": "제주시", "staNm": "B", "lat": 33, "lon": 126}],
+                [_jeju_beach("B")],
                 page_no=2,
                 num_of_rows=1,
                 total_count=2,

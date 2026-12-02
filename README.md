@@ -388,6 +388,31 @@ data.go.kr가 HTTP 403을 반환하면 게이트웨이에는 도달했지만 해
 
 이 저장소의 라이선스(GPL-3.0-or-later, [`LICENSE`](LICENSE) 참고)는 이 저장소에 포함된 소스 코드와 문서에만 적용됩니다. 이 라이브러리가 감싸는 국립해양조사원 KHOA ODMI OpenAPI, data.go.kr 게이트웨이, 공공데이터포털, VWorld 등 외부 데이터/API의 이용은 각 제공 기관의 이용약관과 재배포 조건을 따르며, 이 패키지는 그 데이터의 정확성이나 법적 효력을 보장하지 않습니다.
 
+## 형식 변경 감지
+
+원천이 필드 이름을 바꾸거나 빼면 그 필드가 오류 없이 `None`이 되거나(값 필드) 행이 통째로
+버려지기(장소명·좌표) 쉽다. typed 메서드는 파서가 읽는 원천 키가 응답의 **모든 행에서** 없으면
+`KhoaSchemaDriftError`(`KhoaParseError` 하위, `failure_kind="parse"`, `retryable=False`)를 낸다.
+
+- 키가 있고 값이 빈 것(`""`, `null`)은 정상 `None`이다. 일부 행에서만 없는 키는 희소 필드로 본다.
+- 처음 보는 새 키만으로는 실패하지 않는다. 형식 변경 예외의 `unknown_keys`(최대 10개)에 실린다.
+- `include`/`exclude`로 요청에서 뺀 필드는 검사하지 않는다.
+- `afetch`(모든 ODMI 서비스)는 `totalCount`로 보아 이 페이지에 행이 있어야 하는데
+  `items.item`/`item`이 없으면 형식 변경으로 본다. 원문 dict를 돌려주는 `afetch`의 행 키 자체는
+  검사하지 않는다(라이브러리가 필드를 해석하지 않으므로).
+- 예외에는 엔드포인트, 사라진 필드와 alias(`missing_fields`), 처음 보는 키만 담고 값은 담지 않는다.
+- 꼭 필요하면 `KhoaClient(..., schema_drift="warn")`로 `KhoaSchemaDriftWarning` 경고만 내고 계속
+  파싱한다. 기본은 `raise`다.
+
+필드 표는 `src/khoa/_drift.py`에 있다. 파서의 alias를 바꾸면 이 표도 같이 바꾼다.
+
+표의 각 필드는 근거를 갖는다. 실제 응답 표본으로 확인한 필드(`verified=True`: 해수욕지수,
+바다갈라짐·갯벌체험 지수, 해수욕장정보)는 사라지면 위 규칙대로 실패한다. 원천 문서로만 아는 필드
+(`verified=False`: ROMS, 바다낚시·뱃멀미·스킨스쿠버·서핑·바다여행 지수, `beach/search.do`)는 문서가
+틀렸을 수 있어 사라져도 `KhoaSchemaDriftWarning` 경고만 낸다. 검증된 필드가 함께 사라지면 예외 메시지에
+`[미검증]` 표시로 같이 실린다. 미검증 필드를 검증으로 올리는 절차(실측 GET → `tests/data` 표본 →
+표를 `_live(...)`로 변경 → 표본 대조 시험에 추가)는 `src/khoa/_drift.py` 모듈 문서에 있다.
+
 ## TPS 설정
 
 `max_rps`로 초당 충전량을 지정한다. 소수 TPS·burst·취소 동작과
