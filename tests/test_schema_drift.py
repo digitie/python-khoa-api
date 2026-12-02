@@ -88,6 +88,7 @@ async def test_renamed_name_field_raises_instead_of_dropping_every_row() -> None
     err = excinfo.value
     assert isinstance(err, KhoaParseError)
     assert err.endpoint == "fcstBeachv2/GetFcstBeachApiServicev2"
+    assert err.service == "beach_index"
     assert err.missing_fields == (("name", ("bbchNm", "beachName", "placeName")),)
     assert err.unknown_keys == ("bbchNmV2",)
     assert err.failure_kind == "parse"
@@ -234,3 +235,43 @@ async def test_warn_mode_warns_and_parses() -> None:
 def test_invalid_schema_drift_mode_rejected() -> None:
     with pytest.raises(ValueError):
         KhoaClient(api_key="TEST_KEY", env_file=None, schema_drift="off")  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_oceans_beach_info_renamed_item_envelope_is_drift() -> None:
+    payload = _sample("oceans_beach_info")
+    body = payload["getOceansBeachInfo"]
+    body["beachList"] = body.pop("item")
+    assert body["totalCount"] > 0
+    with pytest.raises(KhoaSchemaDriftError) as excinfo:
+        await _client(payload).aoceans_beach_info("부산", num_of_rows=3)
+    assert excinfo.value.missing_fields == (("items", ("items", "item")),)
+    assert "beachList" in excinfo.value.unknown_keys
+
+
+@pytest.mark.asyncio
+async def test_beach_search_renamed_data_warns_instead_of_silent_empty() -> None:
+    payload = {"result": {"meta": {"beach_code": "BCH001"}, "observations": []}}
+    with pytest.warns(KhoaSchemaDriftWarning, match="data"):
+        result = await _client(payload).abeach_search("BCH001", service_key="DIRECT")
+    assert result.observations == ()
+
+
+@pytest.mark.asyncio
+async def test_no_data_result_code_with_stale_total_count_is_not_drift() -> None:
+    page = await _client(khoa_payload(None, result_code="03", total_count=5)).afetch("vortex")
+    assert page.items == ()
+    payload = {"getOceansBeachInfo": {"header": {"code": "03", "message": "NODATA_ERROR"},
+                                      "numOfRows": 10, "pageNo": 1, "totalCount": 5}}
+    beaches = await _client(payload).aoceans_beach_info("서울")
+    assert beaches.items == ()
+
+
+@pytest.mark.asyncio
+async def test_drift_warning_points_at_the_caller() -> None:
+    payload = _sample("beach_index")
+    for row in _items(payload):
+        del row["maxWspd"]
+    with pytest.warns(KhoaSchemaDriftWarning) as record:
+        await _client(payload, schema_drift="warn").abeach_index(num_of_rows=6)
+    assert record[0].filename == __file__

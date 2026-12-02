@@ -20,6 +20,7 @@ from ._drift import (
     BEACH_INDEX_FIELDS,
     BEACH_SEARCH_META_FIELDS,
     BEACH_SEARCH_OBSERVATION_FIELDS,
+    BEACH_SEARCH_RESULT_FIELDS,
     OCEANS_BEACH_INFO_FIELDS,
     ROMS_FIELDS,
     SCHEMA_DRIFT_MODES,
@@ -305,6 +306,7 @@ class KhoaClient:
             mode=self.schema_drift,
             endpoint=definition.endpoint,
             service=definition.key,
+            result_code=_header_result_code(payload),
         )
         return Page[RawRecord](
             items=tuple(rows),
@@ -434,7 +436,7 @@ class KhoaClient:
             include=include,
             exclude=exclude,
         )
-        self._check_items(page, ROMS_FIELDS, include=include, exclude=exclude)
+        self._check_items(page, ROMS_FIELDS, "roms", include=include, exclude=exclude)
         return Page[RomsPrediction](
             items=tuple(RomsPrediction.from_raw(row) for row in page.items),
             total_count=page.total_count,
@@ -475,7 +477,9 @@ class KhoaClient:
             validate_required=validate_required,
             **kwargs,
         )
-        self._check_items(page, BEACH_INDEX_FIELDS, include=include, exclude=exclude)
+        self._check_items(
+            page, BEACH_INDEX_FIELDS, "beach_index", include=include, exclude=exclude
+        )
         return await _abeach_index_place_page(
             page,
             include_address=include_address,
@@ -570,6 +574,16 @@ class KhoaClient:
         parsed_total_count = to_int_or_none(body.get("totalCount"))
         parsed_page_no = to_int_or_none(body.get("pageNo"))
         parsed_num_of_rows = to_int_or_none(body.get("numOfRows"))
+        check_envelope(
+            body,
+            rows,
+            total_count=parsed_total_count,
+            page_no=parsed_page_no if parsed_page_no is not None else page_no,
+            num_of_rows=parsed_num_of_rows if parsed_num_of_rows is not None else num_of_rows,
+            mode=self.schema_drift,
+            endpoint=OCEANS_BEACH_INFO_ENDPOINT,
+            result_code=_header_result_code(_unwrap_direct_payload(payload)),
+        )
         return Page[OceanBeachInfo](
             items=tuple(OceanBeachInfo.from_raw(row) for row in rows),
             total_count=parsed_total_count if parsed_total_count is not None else len(rows),
@@ -692,6 +706,7 @@ class KhoaClient:
         self._check_items(
             page,
             marine_index_fields(service, _MARINE_INDEX_NAME_KEYS[service]),
+            service,
             include=include,
             exclude=exclude,
         )
@@ -730,6 +745,7 @@ class KhoaClient:
         self,
         page: Page[RawRecord],
         expected: FieldAliases,
+        service: str,
         *,
         include: str | tuple[str, ...] | list[str] | None,
         exclude: str | tuple[str, ...] | list[str] | None,
@@ -742,7 +758,7 @@ class KhoaClient:
             narrow_fields(expected, include=csv_or_none(include), exclude=csv_or_none(exclude)),
             mode=self.schema_drift,
             endpoint=context.endpoint if context is not None else "unknown",
-            service=None,
+            service=service,
         )
 
     def _request_params(
@@ -1701,10 +1717,30 @@ def _beach_search_result(
     )
 
 
+def _header_result_code(payload: Mapping[str, Any]) -> str | None:
+    """`response.header` 또는 최상위 `header`의 결과 코드(없으면 None)."""
+
+    response = payload.get("response")
+    header = response.get("header") if isinstance(response, Mapping) else payload.get("header")
+    if not isinstance(header, Mapping):
+        return None
+    code = header.get("resultCode", header.get("code"))
+    return str(code).strip() if code is not None else None
+
+
 def _check_beach_search(payload: Mapping[str, Any], *, mode: SchemaDriftMode) -> None:
     result = payload.get("result")
     if not isinstance(result, Mapping) or _row_text(result, "error") is not None:
         return  # 기존 경로가 오류로 처리한다.
+    # `data` 키가 바뀌면 관측이 조용히 0건이 된다. 미검증 필드라 경고만 낸다.
+    check_rows(
+        (result,),
+        BEACH_SEARCH_RESULT_FIELDS,
+        mode=mode,
+        endpoint="beach/search.do",
+        provider="khoa.go.kr",
+        part="result",
+    )
     meta = result.get("meta")
     if isinstance(meta, Mapping):
         check_rows(

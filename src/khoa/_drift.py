@@ -28,6 +28,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -160,6 +162,10 @@ BEACH_SEARCH_META_FIELDS: FieldAliases = {
     "id": _doc("beach_code", "beachCode", "BeachCode", source=DOC_BEACH_SEARCH),
 }
 
+BEACH_SEARCH_RESULT_FIELDS: FieldAliases = {
+    "observations": _doc("data", source=DOC_BEACH_SEARCH),
+}
+
 BEACH_SEARCH_OBSERVATION_FIELDS: FieldAliases = {
     "tide": _doc("tide", source=DOC_BEACH_SEARCH),
     "water_temperature_c": _doc("water_temp", source=DOC_BEACH_SEARCH),
@@ -259,12 +265,17 @@ def check_envelope(
     mode: SchemaDriftMode,
     endpoint: str,
     service: str | None = None,
+    result_code: str | None = None,
+    provider: str = "data.go.kr",
 ) -> None:
     """`totalCount`로 보아 이 페이지에 행이 있어야 하는데 0건이면 형식 변경이다.
 
     `items` 키가 다른 이름으로 바뀌면 지금 파서는 오류 없이 빈 페이지를 돌려주므로 여기서 막는다.
+    결과 없음(`resultCode=03`, NODATA_ERROR)은 `totalCount`가 남아 있어도 정상 빈 결과로 본다.
     """
 
+    if result_code == "03":
+        return
     if rows or total_count is None or total_count <= (page_no - 1) * num_of_rows:
         return
     keys = tuple(sorted(str(key) for key in body)[:MAX_UNKNOWN_KEYS])
@@ -277,7 +288,7 @@ def check_envelope(
         mode=mode,
         endpoint=endpoint,
         service=service,
-        provider="data.go.kr",
+        provider=provider,
         missing=(("items", ("items", "item")),),
         unknown=keys,
         row_count=0,
@@ -296,7 +307,7 @@ def _emit(
     row_count: int,
 ) -> None:
     if mode == "warn":
-        warnings.warn(message, KhoaSchemaDriftWarning, stacklevel=4)
+        warnings.warn(message, KhoaSchemaDriftWarning, stacklevel=_external_stacklevel())
         return
     raise KhoaSchemaDriftError(
         message,
@@ -307,6 +318,20 @@ def _emit(
         unknown_keys=unknown,
         row_count=row_count,
     )
+
+
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
+
+
+def _external_stacklevel() -> int:
+    """경고가 라이브러리 밖의 첫 호출 지점(사용자 코드)을 가리키게 하는 stacklevel."""
+
+    level = 1  # `_emit`(warnings.warn을 부른 frame)
+    frame = sys._getframe(1)
+    while frame is not None and os.path.abspath(frame.f_code.co_filename).startswith(_PACKAGE_DIR):
+        frame = frame.f_back  # type: ignore[assignment]
+        level += 1
+    return level
 
 
 def _csv_set(value: str | None) -> set[str]:
