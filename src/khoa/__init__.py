@@ -29,6 +29,8 @@ from .exceptions import (
     KhoaParseError,
     KhoaRateLimitError,
     KhoaRequestError,
+    KhoaSchemaDriftError,
+    KhoaSchemaDriftWarning,
     KhoaServerError,
 )
 from .keys import (
@@ -117,6 +119,8 @@ __all__ = [
     "KhoaNoDataError",
     "KhoaODMIClient",
     "KhoaParseError",
+    "KhoaSchemaDriftError",
+    "KhoaSchemaDriftWarning",
     "KhoaRateLimitError",
     "KhoaRequestError",
     "KhoaServerError",

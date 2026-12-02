@@ -15,6 +15,7 @@ async def test_replay_matches_http_place_and_preserves_rows_without_request(fake
         "bbchNm": "대천해수욕장", "lat": 36.31, "lot": 126.513,
         "predcYmd": "2026-10-23", "predcNoonSeCd": slot,
         "maxWvhgt": "0.7", "avgArtmp": "17.2", "providerExtra": "original",
+        "avgWtem": "18.0", "maxWspd": "2.1", "opnStat": "개장", "totalIndex": "3",
     } for slot in ("오전", "오후")]
     before = deepcopy(rows)
     client, session = fake_client_factory(FakeResponse(khoa_payload(rows)))

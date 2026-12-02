@@ -1,0 +1,302 @@
+{
+ "_note": "2026-12-02 실측 응답 표본(읽기 전용 GET, 행 일부만 남김). 형식 변경 감지 시험용.",
+ "responses": {
+  "beach_index": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL_SERVICE"
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "bbchNm": "대천해수욕장",
+       "lat": 36.30555,
+       "lot": 126.51601,
+       "predcYmd": "2026-12-02",
+       "predcNoonSeCd": "오전",
+       "maxWvhgt": "0.1",
+       "avgWtem": "11.2",
+       "avgArtmp": "12.4",
+       "maxWspd": "4.4",
+       "opnStat": "폐장",
+       "totalIndex": null
+      },
+      {
+       "bbchNm": "대천해수욕장",
+       "lat": 36.30555,
+       "lot": 126.51601,
+       "predcYmd": "2026-12-02",
+       "predcNoonSeCd": "오후",
+       "maxWvhgt": "0.1",
+       "avgWtem": "11.4",
+       "avgArtmp": "14.0",
+       "maxWspd": "4.9",
+       "opnStat": "폐장",
+       "totalIndex": null
+      },
+      {
+       "bbchNm": "대천해수욕장",
+       "lat": 36.30555,
+       "lot": 126.51601,
+       "predcYmd": "2026-12-03",
+       "predcNoonSeCd": "오전",
+       "maxWvhgt": "0.4",
+       "avgWtem": "11.5",
+       "avgArtmp": "12.2",
+       "maxWspd": "8.9",
+       "opnStat": "폐장",
+       "totalIndex": null
+      },
+      {
+       "bbchNm": "대천해수욕장",
+       "lat": 36.30555,
+       "lot": 126.51601,
+       "predcYmd": "2026-12-03",
+       "predcNoonSeCd": "오후",
+       "maxWvhgt": "0.2",
+       "avgWtem": "11.5",
+       "avgArtmp": "11.4",
+       "maxWspd": "9.9",
+       "opnStat": "폐장",
+       "totalIndex": null
+      },
+      {
+       "bbchNm": "대천해수욕장",
+       "lat": 36.30555,
+       "lot": 126.51601,
+       "predcYmd": "2026-12-04",
+       "predcNoonSeCd": "오전",
+       "maxWvhgt": "0.1",
+       "avgWtem": "11.2",
+       "avgArtmp": "8.9",
+       "maxWspd": "4.3",
+       "opnStat": "폐장",
+       "totalIndex": null
+      },
+      {
+       "bbchNm": "대천해수욕장",
+       "lat": 36.30555,
+       "lot": 126.51601,
+       "predcYmd": "2026-12-04",
+       "predcNoonSeCd": "오후",
+       "maxWvhgt": "0.1",
+       "avgWtem": "11.3",
+       "avgArtmp": "10.9",
+       "maxWspd": "3.1",
+       "opnStat": "폐장",
+       "totalIndex": null
+      }
+     ]
+    },
+    "pageNo": 1,
+    "numOfRows": 6,
+    "totalCount": 500,
+    "type": "json"
+   }
+  },
+  "sea_split_index": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL_SERVICE"
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "splocPstnNm": "선재도",
+       "lat": 37.23593,
+       "lot": 126.52131,
+       "predcYmd": "2026-12-02",
+       "splocBgngDt": "09:00",
+       "splocEndDt": "09:18",
+       "minArtmp": "7.3",
+       "maxArtmp": "12.8",
+       "minWspd": "0.6",
+       "maxWspd": "3.1",
+       "weather": "흐림",
+       "totalIndex": "나쁨"
+      },
+      {
+       "splocPstnNm": "누에섬",
+       "lat": 37.19017,
+       "lot": 126.63789,
+       "predcYmd": "2026-12-02",
+       "splocBgngDt": "09:00",
+       "splocEndDt": "09:22",
+       "minArtmp": "7.3",
+       "maxArtmp": "13.6",
+       "minWspd": "0.8",
+       "maxWspd": "4.2",
+       "weather": "흐림",
+       "totalIndex": "매우나쁨"
+      },
+      {
+       "splocPstnNm": "동섬",
+       "lat": 35.09547,
+       "lot": 128.72178,
+       "predcYmd": "2026-12-02",
+       "splocBgngDt": "09:00",
+       "splocEndDt": "09:53",
+       "minArtmp": "14.2",
+       "maxArtmp": "16.7",
+       "minWspd": "0.5",
+       "maxWspd": "3.5",
+       "weather": "맑음",
+       "totalIndex": "보통"
+      },
+      {
+       "splocPstnNm": "소매물도",
+       "lat": 34.62082,
+       "lot": 128.54802,
+       "predcYmd": "2026-12-02",
+       "splocBgngDt": "09:00",
+       "splocEndDt": "11:06",
+       "minArtmp": "15.7",
+       "maxArtmp": "16.7",
+       "minWspd": "2.3",
+       "maxWspd": "3.7",
+       "weather": "흐림",
+       "totalIndex": "보통"
+      }
+     ]
+    },
+    "pageNo": 1,
+    "numOfRows": 4,
+    "totalCount": 87,
+    "type": "json"
+   }
+  },
+  "mudflat_index": {
+   "header": {
+    "resultCode": "00",
+    "resultMsg": "NORMAL_SERVICE"
+   },
+   "body": {
+    "items": {
+     "item": [
+      {
+       "mdftExpcnVlgNm": "냉천마을",
+       "lat": 34.9008,
+       "lot": 128.02302,
+       "predcYmd": "2026-12-02",
+       "mdftExprnBgngTm": "00:00",
+       "mdftExprnEndTm": "00:00",
+       "minArtmp": "11.1",
+       "maxArtmp": "17.2",
+       "minWspd": "0.5",
+       "maxWspd": "3.3",
+       "weather": "흐림",
+       "totalIndex": "체험불가"
+      },
+      {
+       "mdftExpcnVlgNm": "다대마을",
+       "lat": 34.73707,
+       "lot": 128.62805,
+       "predcYmd": "2026-12-02",
+       "mdftExprnBgngTm": "00:00",
+       "mdftExprnEndTm": "00:00",
+       "minArtmp": "13.9",
+       "maxArtmp": "17.0",
+       "minWspd": "1.1",
+       "maxWspd": "3.3",
+       "weather": "흐림",
+       "totalIndex": "체험불가"
+      },
+      {
+       "mdftExpcnVlgNm": "백미리마을",
+       "lat": 37.14491,
+       "lot": 126.68032,
+       "predcYmd": "2026-12-02",
+       "mdftExprnBgngTm": "00:00",
+       "mdftExprnEndTm": "00:00",
+       "minArtmp": "6.9",
+       "maxArtmp": "13.9",
+       "minWspd": "0.8",
+       "maxWspd": "3.9",
+       "weather": "흐림",
+       "totalIndex": "체험불가"
+      },
+      {
+       "mdftExpcnVlgNm": "하전마을",
+       "lat": 35.54835,
+       "lot": 126.5625,
+       "predcYmd": "2026-12-02",
+       "mdftExprnBgngTm": "00:00",
+       "mdftExprnEndTm": "00:00",
+       "minArtmp": "10.0",
+       "maxArtmp": "18.7",
+       "minWspd": "1.9",
+       "maxWspd": "4.2",
+       "weather": "구름많음",
+       "totalIndex": "체험불가"
+      }
+     ]
+    },
+    "pageNo": 1,
+    "numOfRows": 4,
+    "totalCount": 126,
+    "type": "json"
+   }
+  },
+  "oceans_beach_info": {
+   "getOceansBeachInfo": {
+    "header": {
+     "code": "00",
+     "message": "NORMAL SERVIE"
+    },
+    "item": [
+     {
+      "num": 1,
+      "sido_nm": "부산",
+      "gugun_nm": "기장군",
+      "sta_nm": "일광",
+      "beach_wid": 20.0,
+      "beach_len": 1100.0,
+      "beach_knd": "모래",
+      "link_addr": "http://tour.busan.go.kr/board/view.busan?boardId=ATTRACTION&menuCd=DOM_000000102001001000&startPage=1&dataSid=274",
+      "link_nm": "부산시문화관광",
+      "beach_img": null,
+      "link_tel": "기장군보건소일광지소(051-721-1097)",
+      "lat": "35.2616260000",
+      "lon": "129.2336930000"
+     },
+     {
+      "num": 2,
+      "sido_nm": "부산",
+      "gugun_nm": "기장군",
+      "sta_nm": "임랑",
+      "beach_wid": 15.0,
+      "beach_len": 1000.0,
+      "beach_knd": "모래",
+      "link_addr": "http://tour.busan.go.kr/board/view.busan?boardId=ATTRACTION&menuCd=DOM_000000102001001000&startPage=1&dataSid=273",
+      "link_nm": "부산시문화관광",
+      "beach_img": null,
+      "link_tel": "기장군보건소장안지소(051-727-4948)",
+      "lat": "35.3189720000",
+      "lon": "129.2643900000"
+     },
+     {
+      "num": 3,
+      "sido_nm": "부산",
+      "gugun_nm": "사하구",
+      "sta_nm": "다대포서측",
+      "beach_wid": 350.0,
+      "beach_len": 1020.0,
+      "beach_knd": "모래",
+      "link_addr": "http://tour.busan.go.kr/board/view.busan?boardId=ATTRACTION&menuCd=DOM_000000102001001000&startPage=1&dataSid=463",
+      "link_nm": "부산시문화관광",
+      "beach_img": null,
+      "link_tel": "부산사하구보건소(051-220-5701)",
+      "lat": null,
+      "lon": null
+     }
+    ],
+    "rows": null,
+    "numOfRows": 50,
+    "pageNo": 1,
+    "totalCount": 7
+   }
+  }
+ }
+}
