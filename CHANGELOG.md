@@ -8,7 +8,8 @@ typed 파서(`aroms`, `abeach_index`, 레저 지수 7종, `aoceans_beach_info`, 
 됐다. `afetch`는 `totalCount`로 보아 행이 있어야 하는데 `items`/`item`을 찾지 못하면 같은 예외를 낸다.
 `include`/`exclude` 요청 파라미터로 뺀 필드는 검사하지 않는다. `KhoaClient(schema_drift="warn")`로
 경고만 낼 수 있다(기본 `raise`). 2026-12-02 실측 표본(`tests/data/khoa_responses_2026-12.json`)은 현재
-파서 alias와 어긋나지 않는다.
+파서 alias와 어긋나지 않는다. 실측하지 못하고 원천 문서로만 아는 필드(ROMS, 레저 지수 5종,
+`beach/search.do`)는 `verified=False`로 표시해 사라져도 경고만 낸다.
 
 ## 2026-10-23 — 원문 재해석 API 공개
 

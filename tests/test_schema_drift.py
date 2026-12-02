@@ -17,7 +17,9 @@ from khoa import (
 )
 from khoa._drift import (
     BEACH_INDEX_FIELDS,
+    DOC_CATALOG,
     OCEANS_BEACH_INFO_FIELDS,
+    ROMS_FIELDS,
     find_drift,
     marine_index_fields,
 )
@@ -166,7 +168,7 @@ async def test_page_past_the_end_is_not_drift() -> None:
 
 
 @pytest.mark.asyncio
-async def test_beach_search_observation_drift() -> None:
+async def test_beach_search_unverified_field_drift_only_warns() -> None:
     payload = {
         "result": {
             "meta": {"beach_code": "BCH001", "beach_name": "해운대"},
@@ -174,8 +176,48 @@ async def test_beach_search_observation_drift() -> None:
                       "obs_time": "2026-05-13 18:40"}],
         }
     }
-    with pytest.raises(KhoaSchemaDriftError, match="water_temp"):
-        await _client(payload).abeach_search("BCH001", service_key="DIRECT")
+    with pytest.warns(KhoaSchemaDriftWarning, match=r"water_temp\)\[미검증\]"):
+        result = await _client(payload).abeach_search("BCH001", service_key="DIRECT")
+    assert result.observations[0].water_temperature_c is None
+
+
+def test_alias_tables_mark_doc_only_fields_unverified() -> None:
+    assert all(spec.verified for spec in BEACH_INDEX_FIELDS.values())
+    assert all(spec.verified for spec in OCEANS_BEACH_INFO_FIELDS.values())
+    assert not any(spec.verified for spec in ROMS_FIELDS.values())
+    assert all(spec.source == DOC_CATALOG for spec in ROMS_FIELDS.values())
+    for service in ("fishing_index", "seasickness_index", "skin_scuba_index", "surfing_index",
+                    "sea_trip_index"):
+        assert not any(spec.verified for spec in marine_index_fields(service, ("x",)).values())
+    for service in ("sea_split_index", "mudflat_index"):
+        assert all(spec.verified for spec in marine_index_fields(service, ("x",)).values())
+
+
+@pytest.mark.asyncio
+async def test_unverified_roms_field_drift_warns_by_default() -> None:
+    rows = [{"predcDt": "2024-11-01 00:00:00", "lat": "39.1", "lot": "118.0", "crdir": "99",
+             "crsp": "0.07", "wtemp": "15.4"}]
+    with pytest.warns(KhoaSchemaDriftWarning, match="wtem"):
+        page = await _client(khoa_payload(rows)).aroms(ymin=34, ymax=35, xmin=123, xmax=124)
+    assert page.items[0].water_temperature_c is None
+
+
+@pytest.mark.asyncio
+async def test_unverified_leisure_index_drift_warns_by_default() -> None:
+    rows = [{"surfPlcNm": "중문", "lat": "33.2", "lot": "126.4", "predcYmd": "2026-12-02",
+             "totalIdx": "3"}]
+    with pytest.warns(KhoaSchemaDriftWarning, match="totalIndex"):
+        page = await _client(khoa_payload(rows)).asurfing_index()
+    assert page.items[0].forecasts[0].total_index is None
+
+
+@pytest.mark.asyncio
+async def test_verified_and_unverified_missing_together_raises_with_both() -> None:
+    payload = _sample("sea_split_index")
+    for row in _items(payload):
+        row["splocPstnNm2"] = row.pop("splocPstnNm")
+    with pytest.raises(KhoaSchemaDriftError, match="splocPstnNm"):
+        await _client(payload).asea_split_index(num_of_rows=4)
 
 
 @pytest.mark.asyncio
