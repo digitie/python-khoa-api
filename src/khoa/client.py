@@ -9,6 +9,8 @@ from os import PathLike
 from types import TracebackType
 from typing import Any
 
+import httpx
+
 from ._convert import (
     csv_or_none,
     normalize_service_key,
@@ -156,7 +158,14 @@ class KhoaClient:
         max_rps: float = 5.0,
         session: SessionLike | None = None,
         schema_drift: SchemaDriftMode = "raise",
+        http_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """``http_transport``: 라이브러리가 만드는 httpx client가 쓸 transport(예: 호출 로그 래퍼).
+
+        User-Agent·timeout·redirect 설정은 라이브러리 것을 그대로 쓰고 네트워크 계층만 바꾼다.
+        **빌려 쓴다** — ``aclose()``가 닫지 않으므로 수명·연결 한도 같은 transport 수준 옵션은
+        호출자 몫이다. ``session``과 함께 주면 ``ValueError``. 생략하면 종전과 같다.
+        """
         if schema_drift not in SCHEMA_DRIFT_MODES:
             raise ValueError("schema_drift must be 'raise' or 'warn'")
         self.schema_drift: SchemaDriftMode = schema_drift
@@ -190,6 +199,7 @@ class KhoaClient:
             timeout=timeout,
             retries=retries,
             max_rps=max_rps,
+            http_transport=http_transport,
         )
 
     async def __aenter__(self) -> KhoaClient:

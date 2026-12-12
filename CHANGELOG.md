@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-12 — httpx transport 주입
+
+`KhoaClient(http_transport=...)`(`AsyncKhoaClient`·`KhoaHttp`도 같은 인자)와 포털 함수
+`afetch_openapi_info`·`afetch_observatory_list`·`afetch_beach_observatories`의 `http_transport=`로
+라이브러리가 만드는 httpx client(호출마다 만드는 client, redirect 후속 요청 포함)가 쓸
+`httpx.AsyncBaseTransport`를 주입한다 — 호출 로그 래퍼 같은 관측 계층용. User-Agent·timeout·redirect
+설정은 라이브러리 것을 그대로 쓰고, 주입 transport는 **빌려 쓴다**(닫지 않는다, 수명·연결 한도는
+호출자 몫). `session`과 함께 주면 `ValueError`. 생략하면 종전과 같다.
+
 ## 2026-12-02 — 원천 형식 변경 감지
 
 typed 파서(`aroms`, `abeach_index`, 레저 지수 7종, `aoceans_beach_info`, `abeach_search`)가 읽는

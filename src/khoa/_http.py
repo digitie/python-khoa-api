@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 import httpx
 
 from ._convert import normalize_service_key, without_none
-from ._httpx import send_after_token
+from ._httpx import borrow_transport, send_after_token
 from ._ratelimit import AsyncTokenBucket
 from .exceptions import (
     KhoaAuthError,
@@ -77,7 +77,10 @@ class KhoaHttp:
         timeout: float = 10.0,
         retries: int = 3,
         max_rps: float = DEFAULT_MAX_RPS,
+        http_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        if session is not None and http_transport is not None:
+            raise ValueError("session and http_transport cannot both be provided")
         key = normalize_service_key(service_key)
         if not key:
             raise KhoaAuthError("service_key is required", failure_kind="auth")
@@ -99,6 +102,7 @@ class KhoaHttp:
         self.timeout = timeout
         self.retries = retries
         self._bucket = AsyncTokenBucket(max_rps)
+        self.http_transport = http_transport
 
     async def aget(
         self,
@@ -244,6 +248,7 @@ class KhoaHttp:
             headers={"User-Agent": DEFAULT_USER_AGENT},
             timeout=self.timeout,
             follow_redirects=True,
+            transport=borrow_transport(self.http_transport),
         ) as client:
             return await send_after_token(
                 client, client.build_request("GET", url, params=params), self._bucket
