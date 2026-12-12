@@ -23,7 +23,7 @@ from typing import Any, Final, Protocol, cast
 import httpx
 
 from ._http import DEFAULT_USER_AGENT, TRANSIENT_STATUSES
-from ._httpx import send_after_token
+from ._httpx import borrow_transport, send_after_token
 from ._ratelimit import AsyncTokenBucket
 from .exceptions import KhoaParseError, KhoaRequestError, KhoaServerError
 from .models import Observatory
@@ -487,12 +487,17 @@ async def afetch_openapi_info(
     retries: int = 3,
     max_rps: float = 5.0,
     rate_limiter: AsyncTokenBucket | None = None,
+    http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
     """KHOA 포털 상세 JSON을 조회한다. 동시 조회에는 같은 rate_limiter를 전달한다.
 
     rate_limiter를 주면 해당 버킷의 설정을 사용하고, 없으면 max_rps로 만든다.
+    ``http_transport``를 주면 호출마다 만드는 httpx client가 그 transport를 빌려 쓴다(닫지
+    않는다, ``KhoaClient``와 같은 규약). ``session``과 함께 주면 ``ValueError``.
     """
 
+    if session is not None and http_transport is not None:
+        raise ValueError("session and http_transport cannot both be provided")
     if session is not None and not inspect.iscoroutinefunction(session.post):
         raise TypeError("session.post must be async")
     bucket = rate_limiter if rate_limiter is not None else AsyncTokenBucket(max_rps)
@@ -511,6 +516,7 @@ async def afetch_openapi_info(
             headers=headers,
             timeout=timeout,
             rate_limiter=bucket,
+            http_transport=http_transport,
         )
         if response.status_code in TRANSIENT_STATUSES and attempt < attempts - 1:
             await asyncio.sleep(min(8.0, 2.0**attempt))
@@ -535,6 +541,7 @@ async def _portal_post(
     headers: Mapping[str, str],
     timeout: float,
     rate_limiter: AsyncTokenBucket,
+    http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> PortalResponseLike:
     if session is not None:
         if isinstance(session, httpx.AsyncClient):
@@ -548,6 +555,7 @@ async def _portal_post(
     async with httpx.AsyncClient(
         headers={"User-Agent": DEFAULT_USER_AGENT},
         follow_redirects=True,
+        transport=borrow_transport(http_transport),
     ) as client:
         response = await send_after_token(
             client, client.build_request("POST", url, data=data, headers=headers, timeout=timeout),
@@ -568,11 +576,21 @@ async def afetch_observatory_list(
     vworld_api_key: str | None = None,
     vworld_domain: str | None = None,
     vworld_env_file: str | PathLike[str] | None = None,
+    http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[Observatory, ...]:
-    """KHOA 비표준 OpenAPI 상세 엔드포인트에서 관측소 목록을 비동기로 가져옵니다."""
+    """KHOA 비표준 OpenAPI 상세 엔드포인트에서 관측소 목록을 비동기로 가져옵니다.
+
+    ``http_transport``는 포털 상세 조회에만 쓴다(:func:`afetch_openapi_info`). 주소 보강의
+    VWorld 호출은 ``vworld_client``가 정한다.
+    """
 
     payload = await afetch_openapi_info(
-        api_id, session=session, timeout=timeout, max_rps=max_rps, rate_limiter=rate_limiter
+        api_id,
+        session=session,
+        timeout=timeout,
+        max_rps=max_rps,
+        rate_limiter=rate_limiter,
+        http_transport=http_transport,
     )
     rows = payload.get("observatoryList")
     if not isinstance(rows, list):
@@ -605,6 +623,7 @@ async def afetch_beach_observatories(
     vworld_api_key: str | None = None,
     vworld_domain: str | None = None,
     vworld_env_file: str | PathLike[str] | None = None,
+    http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[Observatory, ...]:
     """KHOA OpenAPI 상세 id 36의 live 해수욕장 관측소 목록을 비동기로 가져옵니다."""
 
@@ -619,6 +638,7 @@ async def afetch_beach_observatories(
         vworld_api_key=vworld_api_key,
         vworld_domain=vworld_domain,
         vworld_env_file=vworld_env_file,
+        http_transport=http_transport,
     )
 
 
