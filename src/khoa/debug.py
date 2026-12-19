@@ -24,9 +24,16 @@ SENSITIVE_KEYS = {
     "service_key",
     "servicekey",
     "service-key",
+    "vworld_api_key",
+    "vworld-api-key",
+    "vworldapikey",
     "access_token",
     "refresh_token",
 }
+_SENSITIVE_QUERY_PATTERN = re.compile(
+    r"(?i)([?&](?:servicekey|service_key|service-key|api_key|apikey|"
+    r"vworld_api_key|vworld-api-key|vworldapikey|access_token|refresh_token)=)([^&\s'\"<>]+)"
+)
 DEFAULT_ASSERTION = {
     "mode": "snapshot",
     "exclude_fields": ["fetched_at", "request_id", "updated_at"],
@@ -68,7 +75,7 @@ def jsonable(obj: Any) -> Any:
 
 
 def redact_sensitive(obj: Any) -> Any:
-    """dict/list 구조에서 API key나 token 성격의 값을 마스킹합니다."""
+    """dict/list/문자열 구조에서 API key나 token 성격의 값을 마스킹합니다."""
 
     if isinstance(obj, Mapping):
         redacted: dict[str, Any] = {}
@@ -81,6 +88,8 @@ def redact_sensitive(obj: Any) -> Any:
         return redacted
     if isinstance(obj, list | tuple):
         return [redact_sensitive(item) for item in obj]
+    if isinstance(obj, str):
+        return _SENSITIVE_QUERY_PATTERN.sub(r"\1<REDACTED>", obj)
     return obj
 
 
@@ -124,7 +133,11 @@ def save_fixture(
     """디버그 실행 결과를 pytest replay용 fixture JSON 파일로 저장합니다."""
 
     safe_case_name = slugify_case_name(case_name)
-    fixture_dir = Path(base_dir) / function_name
+    safe_function_name = slugify_case_name(function_name)
+    resolved_base = Path(base_dir).resolve()
+    fixture_dir = (resolved_base / safe_function_name).resolve()
+    if not fixture_dir.is_relative_to(resolved_base):
+        raise ValueError(f"Invalid fixture function_name: {function_name!r}")
     fixture_dir.mkdir(parents=True, exist_ok=True)
     fixture_path = fixture_dir / f"{safe_case_name}.json"
     if fixture_path.exists() and not overwrite:
@@ -132,13 +145,13 @@ def save_fixture(
 
     fixture = {
         "name": safe_case_name,
-        "function": function_name,
+        "function": safe_function_name,
         "description": description,
         "input": redact_sensitive(jsonable(input_data)),
         "request": redact_sensitive(jsonable(request_data)),
         "response": redact_sensitive(jsonable(response_data)),
-        "parsed": jsonable(parsed_result),
-        "processed": jsonable(processed_result),
+        "parsed": redact_sensitive(jsonable(parsed_result)),
+        "processed": redact_sensitive(jsonable(processed_result)),
         "assertion": dict(assertion or DEFAULT_ASSERTION),
         "meta": {
             "created_at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),

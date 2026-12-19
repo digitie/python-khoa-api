@@ -183,7 +183,7 @@ surfing = await client.asurfing_index(
 )
 
 place = surfing.items[0]
-print(place.service_key, place.name, place.parcel_address)
+print(place.index_type, place.name, place.parcel_address)
 for forecast in place.forecasts:
     print(forecast.predicted_on, forecast.total_index, forecast.metrics)
 ```

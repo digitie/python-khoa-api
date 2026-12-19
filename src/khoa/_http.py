@@ -6,7 +6,7 @@ import asyncio
 import inspect
 from collections.abc import Mapping
 from typing import Any, Protocol, cast
-from urllib.parse import urlsplit
+from urllib.parse import quote, quote_plus, unquote, urlsplit
 from xml.etree import ElementTree
 
 import httpx
@@ -225,7 +225,9 @@ class KhoaHttp:
             if response.status_code in TRANSIENT_STATUSES and attempt < attempts - 1:
                 wait = _retry_wait(attempt)
                 if response.status_code == 429:
-                    wait = _retry_after_wait(response) or wait
+                    retry_after = _retry_after_wait(response)
+                    if retry_after is not None:
+                        wait = retry_after
                 await asyncio.sleep(wait)
                 continue
             return response
@@ -326,6 +328,9 @@ def _raise_for_xml_error(text: str, *, endpoint: str, service_key: str) -> None:
             values[tag] = element.text.strip()
 
     code = values.get("returnReasonCode") or values.get("resultCode") or ""
+    has_error_tag = any(key in values for key in ("returnReasonCode", "returnAuthMsg", "errMsg"))
+    if not has_error_tag and (not code or code in {"0", "00"}):
+        return
     message = (
         values.get("returnAuthMsg")
         or values.get("errMsg")
@@ -344,21 +349,54 @@ def _raise_for_result_code(
 ) -> None:
     text = _redact_secret(f"KHOA API returned {code}: {message}" if code else message, service_key)
     upper = text.upper()
-    if code in {"20", "30", "31"} or "SERVICE_KEY" in upper or "AUTH" in upper:
-        raise KhoaAuthError(text, endpoint=endpoint, result_code=code, failure_kind="auth")
+    if (
+        code in {"20", "21", "30", "31", "32", "33"}
+        or "SERVICE_KEY" in upper
+        or "SERVICEKEY" in upper
+        or "AUTH" in upper
+    ):
+        raise KhoaAuthError(
+            text,
+            endpoint=endpoint,
+            result_code=code,
+            failure_kind="auth",
+            retryable=False,
+        )
     if code == "22" or "LIMIT" in upper or "QUOTA" in upper or "TRAFFIC" in upper:
         raise KhoaRateLimitError(
             text,
             endpoint=endpoint,
             result_code=code,
             failure_kind="rate_limit",
+            retryable=True,
         )
     if code in {"04", "99"} or code.startswith("5"):
-        raise KhoaServerError(text, endpoint=endpoint, result_code=code, failure_kind="server")
-    raise KhoaRequestError(text, endpoint=endpoint, result_code=code, failure_kind="request")
+        raise KhoaServerError(
+            text,
+            endpoint=endpoint,
+            result_code=code,
+            failure_kind="server",
+            retryable=True,
+        )
+    raise KhoaRequestError(
+        text,
+        endpoint=endpoint,
+        result_code=code,
+        failure_kind="request",
+        retryable=False,
+    )
 
 
 def _redact_secret(text: str, secret: str | None) -> str:
     if not secret:
         return text
-    return text.replace(secret, "[redacted]")
+    variants = {
+        secret,
+        quote(secret, safe=""),
+        quote_plus(secret),
+        unquote(secret),
+    }
+    redacted = text
+    for candidate in sorted((item for item in variants if item), key=len, reverse=True):
+        redacted = redacted.replace(candidate, "[redacted]")
+    return redacted
