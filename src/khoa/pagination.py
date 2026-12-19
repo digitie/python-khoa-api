@@ -34,6 +34,8 @@ async def apaginate(
 ) -> AsyncIterator[Page[T]]:
     """`fetch_page(page_no)`가 반환하는 페이지를 비동기로, 안전 제한과 함께 순회합니다."""
 
+    if (max_pages is not None and max_pages <= 0) or (max_items is not None and max_items <= 0):
+        return
     next_page = start_page
     pages = 0
     yielded = 0
@@ -68,6 +70,8 @@ async def apaginate_many(
     누적 적용됩니다.
     """
 
+    if (max_pages is not None and max_pages <= 0) or (max_items is not None and max_items <= 0):
+        return
     pages = 0
     yielded = 0
     for fetch_page in fetch_page_batches:

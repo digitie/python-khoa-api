@@ -8,7 +8,7 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ._convert import strip_or_none, to_datetime_or_none, to_float_or_none, to_int_or_none
+from ._convert import KST, strip_or_none, to_datetime_or_none, to_float_or_none, to_int_or_none
 
 T = TypeVar("T")
 RawRecord = Mapping[str, Any]
@@ -277,7 +277,7 @@ class MarineIndexForecast(KhoaModel):
     ends_at: datetime | None = None
     target_name: str | None = None
     weather: str | None = None
-    total_index: int | None = None
+    total_index: int | str | None = None
     metrics: dict[str, Any] = Field(default_factory=dict)
     raw: dict[str, Any] = Field(default_factory=dict)
 
@@ -312,16 +312,21 @@ class MarineIndexForecast(KhoaModel):
             }
         )
         metrics = {key: value for key, value in row.items() if key not in excluded}
+        predicted_on = _to_date_or_none(row.get("predcYmd"))
         return cls(
-            predicted_on=_to_date_or_none(row.get("predcYmd")),
+            predicted_on=predicted_on,
             forecast_period=strip_or_none(row.get("predcNoonSeCd")),
-            starts_at=to_datetime_or_none(
-                row.get("splocBgngDt") or row.get("mdftExprnBgngTm") or row.get("predcDt")
+            starts_at=_to_datetime_with_date(
+                row.get("splocBgngDt") or row.get("mdftExprnBgngTm") or row.get("predcDt"),
+                predicted_on,
             ),
-            ends_at=to_datetime_or_none(row.get("splocEndDt") or row.get("mdftExprnEndTm")),
+            ends_at=_to_datetime_with_date(
+                row.get("splocEndDt") or row.get("mdftExprnEndTm"),
+                predicted_on,
+            ),
             target_name=strip_or_none(row.get("seafsTgfshNm") or row.get("vslNm")),
             weather=strip_or_none(row.get("weather")),
-            total_index=to_int_or_none(row.get("totalIndex")),
+            total_index=_to_index_value(row.get("totalIndex")),
             metrics=metrics,
             raw=dict(row),
         )
@@ -512,4 +517,33 @@ def _to_date_or_none(value: object) -> date | None:
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+    return None
+
+
+def _to_index_value(value: object) -> int | str | None:
+    """숫자 지수는 int로, 등급 문자열(예: '보통', '나쁨')은 문자열 그대로 보존합니다."""
+
+    parsed_int = to_int_or_none(value)
+    if parsed_int is not None:
+        return parsed_int
+    return strip_or_none(value)
+
+
+def _to_datetime_with_date(value: object, fallback_date: date | None) -> datetime | None:
+    """완전한 날짜/시간 문자열 또는 HH:MM(:SS) 시각 문자열을 KST datetime으로 변환합니다."""
+
+    parsed = to_datetime_or_none(value)
+    if parsed is not None:
+        return parsed
+    if fallback_date is None:
+        return None
+    text = strip_or_none(value)
+    if text is None:
+        return None
+    for fmt in ("%H:%M:%S", "%H:%M"):
+        try:
+            parsed_time = datetime.strptime(text, fmt).time()
+        except ValueError:
+            continue
+        return datetime.combine(fallback_date, parsed_time, tzinfo=KST)
     return None

@@ -33,7 +33,7 @@ from ._drift import (
     marine_index_fields,
     narrow_fields,
 )
-from ._http import KhoaHttp, SessionLike
+from ._http import KhoaHttp, SessionLike, _redact_secret
 from .debug import DebugRun, debug_error, redact_sensitive
 from .exceptions import (
     KhoaAuthError,
@@ -264,6 +264,11 @@ class KhoaClient:
         return get_service(key)
 
     def __getattr__(self, name: str) -> Callable[..., Awaitable[Page[RawRecord]]]:
+        if not name.startswith("_") and hasattr(type(self), f"a{name}"):
+            raise AttributeError(
+                f"'{type(self).__name__}' object has no attribute {name!r}; "
+                f"use 'a{name}' for the typed async helper or 'afetch({name!r}, ...)' for raw rows"
+            )
         try:
             service = get_service(name)
         except KeyError as exc:
@@ -324,7 +329,12 @@ class KhoaClient:
             page_no=parsed_page_no if parsed_page_no is not None else page_no,
             num_of_rows=parsed_num_of_rows if parsed_num_of_rows is not None else num_of_rows,
             raw=dict(body),
-            context=_context(definition, request_url, request_params),
+            context=_context(
+                definition,
+                request_url,
+                request_params,
+                service_key_param=self._http.service_key_param,
+            ),
         )
 
     async def aitems(
@@ -510,12 +520,21 @@ class KhoaClient:
     ) -> BeachSearchResult:
         """KHOA `beach/search.do`에서 해수욕장 최신 관측 정보를 비동기로 가져옵니다."""
 
+        cleaned_code = beach_code.strip()
+        if not cleaned_code:
+            raise KhoaRequestError(
+                "beach_search requires BeachCode",
+                provider="khoa.go.kr",
+                endpoint="beach/search.do",
+                failure_kind="request",
+                retryable=False,
+            )
         key = normalize_service_key(service_key) or get_service_key(
             "khoa.go.kr",
             env_file=env_file,
             required=True,
         )
-        params = {"ServiceKey": key, "BeachCode": beach_code}
+        params = {"ServiceKey": key, "BeachCode": cleaned_code}
         payload, _request_url = await self._http.aget_url(
             KHOA_BEACH_SEARCH_URL,
             params=params,
@@ -523,7 +542,7 @@ class KhoaClient:
             service_key=key,
         )
         _check_beach_search(payload, mode=self.schema_drift)
-        return _beach_search_result(payload, include_address=include_address)
+        return _beach_search_result(payload, include_address=include_address, service_key=key)
 
     async def aoceans_beach_info(
         self,
@@ -594,8 +613,17 @@ class KhoaClient:
             endpoint=OCEANS_BEACH_INFO_ENDPOINT,
             result_code=_header_result_code(_unwrap_direct_payload(payload)),
         )
+        try:
+            items = tuple(OceanBeachInfo.from_raw(row) for row in rows)
+        except (KeyError, ValueError) as exc:
+            raise KhoaParseError(
+                f"oceans_beach_info row was missing required fields: {exc}",
+                provider="data.go.kr",
+                endpoint=OCEANS_BEACH_INFO_ENDPOINT,
+                failure_kind="parse",
+            ) from exc
         return Page[OceanBeachInfo](
-            items=tuple(OceanBeachInfo.from_raw(row) for row in rows),
+            items=items,
             total_count=parsed_total_count if parsed_total_count is not None else len(rows),
             page_no=parsed_page_no if parsed_page_no is not None else page_no,
             num_of_rows=parsed_num_of_rows if parsed_num_of_rows is not None else num_of_rows,
@@ -626,7 +654,7 @@ class KhoaClient:
     ) -> AsyncIterator[Page[OceanBeachInfo]]:
         """시도명 목록을 순회하며 해수욕장정보 페이지를 비동기로 반환합니다."""
 
-        names = tuple(sido_names or OCEANS_BEACH_INFO_DEFAULT_SIDO_NAMES)
+        names = OCEANS_BEACH_INFO_DEFAULT_SIDO_NAMES if sido_names is None else tuple(sido_names)
         fetchers = (
             (
                 lambda next_page, sido_name=sido_name: self.aoceans_beach_info(
@@ -798,13 +826,15 @@ class KhoaClient:
         if exclude is not None:
             merged["exclude"] = exclude
 
-        normalized = _normalize_param_names(merged)
+        normalized = _normalize_param_names(merged, service_key_param=self._http.service_key_param)
         normalized["include"] = csv_or_none(normalized.get("include"))
         normalized["exclude"] = csv_or_none(normalized.get("exclude"))
         _normalize_dates(normalized)
         cleaned = without_none(normalized)
         if validate_required:
-            missing = [name for name in definition.required_params if not cleaned.get(name)]
+            missing = [
+                name for name in definition.required_params if _is_missing_param(cleaned.get(name))
+            ]
             if missing:
                 joined = ", ".join(missing)
                 raise KhoaRequestError(
@@ -968,11 +998,24 @@ class AsyncKhoaClient:
 KhoaODMIClient = KhoaClient
 
 
-def _normalize_param_names(params: Mapping[str, Any]) -> dict[str, Any]:
+def _is_missing_param(value: Any) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    return False
+
+
+def _normalize_param_names(
+    params: Mapping[str, Any],
+    *,
+    service_key_param: str = "serviceKey",
+) -> dict[str, Any]:
+    blocked_keys = {"servicekey", "service_key", "service-key", service_key_param.lower()}
     normalized: dict[str, Any] = {}
     for key, value in params.items():
         text_key = str(key)
-        if text_key in {"serviceKey", "service_key"}:
+        if text_key.lower() in blocked_keys:
             continue
         target = _PARAM_ALIASES.get(text_key)
         if target is None and "_" in text_key:
@@ -987,13 +1030,18 @@ def _normalize_dates(params: dict[str, Any]) -> None:
         value = params.get(key)
         if isinstance(value, date | datetime):
             params[key] = to_yyyymmdd(value, field=key)
+        elif isinstance(value, str) and value.strip():
+            params[key] = to_yyyymmdd(value, field=key)
 
 
 def _context(
     service: ServiceDefinition,
     request_url: str,
     request_params: Mapping[str, Any],
+    *,
+    service_key_param: str = "serviceKey",
 ) -> ResponseContext:
+    blocked_keys = {"servicekey", "service_key", "service-key", service_key_param.lower()}
     return ResponseContext(
         service_key="[redacted]",
         service_title=service.title,
@@ -1001,7 +1049,9 @@ def _context(
         operation=service.operation,
         endpoint=service.endpoint,
         request_url=request_url,
-        request_params={key: value for key, value in request_params.items() if key != "serviceKey"},
+        request_params={
+            key: value for key, value in request_params.items() if key.lower() not in blocked_keys
+        },
         collected_at=datetime.now(UTC),
     )
 
@@ -1137,6 +1187,7 @@ def _raise_for_result_code(
             service=service.key,
             result_code=code or None,
             failure_kind="auth",
+            retryable=False,
         )
     if code == "22" or "LIMIT" in upper or "QUOTA" in upper or "TRAFFIC" in upper:
         from .exceptions import KhoaRateLimitError
@@ -1147,6 +1198,7 @@ def _raise_for_result_code(
             service=service.key,
             result_code=code or None,
             failure_kind="rate_limit",
+            retryable=True,
         )
     if code in {"04", "99"} or code.startswith("5"):
         from .exceptions import KhoaServerError
@@ -1157,6 +1209,7 @@ def _raise_for_result_code(
             service=service.key,
             result_code=code or None,
             failure_kind="server",
+            retryable=True,
         )
     raise KhoaRequestError(
         text,
@@ -1164,6 +1217,7 @@ def _raise_for_result_code(
         service=service.key,
         result_code=code or None,
         failure_kind="request",
+        retryable=False,
     )
 
 
@@ -1568,6 +1622,7 @@ def _raise_direct_result_code(
             endpoint=endpoint,
             result_code=code or None,
             failure_kind="auth",
+            retryable=False,
         )
     if code == "22" or "LIMIT" in upper or "QUOTA" in upper or "TRAFFIC" in upper:
         from .exceptions import KhoaRateLimitError
@@ -1578,6 +1633,7 @@ def _raise_direct_result_code(
             endpoint=endpoint,
             result_code=code or None,
             failure_kind="rate_limit",
+            retryable=True,
         )
     if code in {"04", "99"} or code.startswith("5"):
         raise KhoaServerError(
@@ -1586,6 +1642,7 @@ def _raise_direct_result_code(
             endpoint=endpoint,
             result_code=code or None,
             failure_kind="server",
+            retryable=True,
         )
     raise KhoaRequestError(
         text,
@@ -1593,65 +1650,15 @@ def _raise_direct_result_code(
         endpoint=endpoint,
         result_code=code or None,
         failure_kind="request",
+        retryable=False,
     )
-
-
-def _raise_direct_status(
-    status_code: int,
-    text: str,
-    *,
-    endpoint: str,
-    key: str,
-    provider: str = "khoa.go.kr",
-) -> None:
-    if status_code < 400:
-        return
-
-    message = _redact_secret(text.strip() or f"direct endpoint returned {status_code}", key)
-    if status_code in {401, 403}:
-        raise KhoaAuthError(
-            message,
-            provider=provider,
-            endpoint=endpoint,
-            status_code=status_code,
-            failure_kind="auth",
-        )
-    if status_code == 429:
-        from .exceptions import KhoaRateLimitError
-
-        raise KhoaRateLimitError(
-            message,
-            provider=provider,
-            endpoint=endpoint,
-            status_code=status_code,
-            failure_kind="rate_limit",
-        )
-    if status_code >= 500:
-        raise KhoaServerError(
-            message,
-            provider=provider,
-            endpoint=endpoint,
-            status_code=status_code,
-            failure_kind="server",
-            retryable=True,
-        )
-    raise KhoaRequestError(
-        message,
-        provider=provider,
-        endpoint=endpoint,
-        status_code=status_code,
-        failure_kind="request",
-    )
-
-
-def _redact_secret(text: str, key: str) -> str:
-    return text.replace(key, "[redacted]") if key else text
 
 
 def _beach_search_result(
     payload: Mapping[str, Any],
     *,
     include_address: bool,
+    service_key: str | None = None,
 ) -> BeachSearchResult:
     result = payload.get("result")
     if not isinstance(result, Mapping):
@@ -1664,7 +1671,11 @@ def _beach_search_result(
 
     error = _row_text(result, "error")
     if error is not None:
-        _raise_direct_payload_error(error, endpoint="beach/search.do")
+        _raise_direct_payload_error(
+            error,
+            endpoint="beach/search.do",
+            service_key=service_key,
+        )
 
     meta_value = result.get("meta")
     meta: Mapping[str, Any] = meta_value if isinstance(meta_value, Mapping) else {}
@@ -1773,20 +1784,28 @@ def _check_beach_search(payload: Mapping[str, Any], *, mode: SchemaDriftMode) ->
     )
 
 
-def _raise_direct_payload_error(message: str, *, endpoint: str) -> None:
-    normalized = message.replace("_", "").replace(" ", "").lower()
+def _raise_direct_payload_error(
+    message: str,
+    *,
+    endpoint: str,
+    service_key: str | None = None,
+) -> None:
+    redacted = _redact_secret(message, service_key)
+    normalized = redacted.replace("_", "").replace(" ", "").lower()
     if "servicekey" in normalized or "auth" in normalized:
         raise KhoaAuthError(
-            message,
+            redacted,
             provider="khoa.go.kr",
             endpoint=endpoint,
             failure_kind="auth",
+            retryable=False,
         )
     raise KhoaRequestError(
-        message,
+        redacted,
         provider="khoa.go.kr",
         endpoint=endpoint,
         failure_kind="request",
+        retryable=False,
     )
 
 

@@ -22,10 +22,16 @@ from typing import Any, Final, Protocol, cast
 
 import httpx
 
-from ._http import DEFAULT_USER_AGENT, TRANSIENT_STATUSES
+from ._http import DEFAULT_USER_AGENT, TRANSIENT_STATUSES, _retry_after_wait
 from ._httpx import borrow_transport, send_after_token
 from ._ratelimit import AsyncTokenBucket
-from .exceptions import KhoaParseError, KhoaRequestError, KhoaServerError
+from .exceptions import (
+    KhoaAuthError,
+    KhoaParseError,
+    KhoaRateLimitError,
+    KhoaRequestError,
+    KhoaServerError,
+)
 from .models import Observatory
 
 KHOA_OPENAPI_INFO_URL: Final = "https://www.khoa.go.kr/oceandata/openapi/getOpenApiInfo.do"
@@ -507,21 +513,43 @@ async def afetch_openapi_info(
         "X-Requested-With": "XMLHttpRequest",
         "Referer": f"{KHOA_OPENAPI_DETAIL_URL}?id={text_id}",
     }
+    response: PortalResponseLike | None = None
+    last_error: KhoaRequestError | None = None
     for attempt in range(attempts):
         await bucket.acquire()
-        response = await _portal_post(
-            session,
-            url,
-            data={"id": text_id},
-            headers=headers,
-            timeout=timeout,
-            rate_limiter=bucket,
-            http_transport=http_transport,
-        )
+        try:
+            response = await _portal_post(
+                session,
+                url,
+                data={"id": text_id},
+                headers=headers,
+                timeout=timeout,
+                rate_limiter=bucket,
+                http_transport=http_transport,
+            )
+        except httpx.HTTPError as exc:
+            last_error = KhoaRequestError(
+                f"KHOA portal OpenAPI info {text_id} HTTP transport error: {exc}",
+                endpoint=KHOA_OPENAPI_INFO_URL,
+                failure_kind="request",
+                retryable=True,
+            )
+            if attempt < attempts - 1:
+                await asyncio.sleep(min(8.0, 2.0**attempt))
+                continue
+            raise last_error from None
         if response.status_code in TRANSIENT_STATUSES and attempt < attempts - 1:
-            await asyncio.sleep(min(8.0, 2.0**attempt))
+            wait = min(8.0, 2.0**attempt)
+            if response.status_code == 429:
+                retry_after = _retry_after_wait(response)
+                if retry_after is not None:
+                    wait = retry_after
+            await asyncio.sleep(wait)
             continue
         break
+    if response is None:
+        assert last_error is not None
+        raise last_error
     _raise_for_portal_status(response, api_id=text_id)
     payload = _decode_portal_json(response, api_id=text_id)
     if not isinstance(payload, Mapping):
@@ -1081,7 +1109,7 @@ def _nearby_lookup_points(
             distance_m = _distance_m(latitude, longitude, lat, lon)
             match_type = "exact" if distance_m == 0 else "nearby"
             ring.append((lat, lon, distance_m, match_type))
-        points.extend(sorted(ring, key=lambda item: item[1]))
+        points.extend(sorted(ring, key=lambda item: item[2]))
     return tuple(points)
 
 
@@ -1125,6 +1153,22 @@ def _decode_portal_json(response: PortalResponseLike, *, api_id: str) -> Any:
 def _raise_for_portal_status(response: PortalResponseLike, *, api_id: str) -> None:
     status = response.status_code
     text = response.text[:300]
+    if status in {401, 403}:
+        raise KhoaAuthError(
+            f"KHOA portal OpenAPI info {api_id} returned HTTP {status}: {text}",
+            endpoint=KHOA_OPENAPI_INFO_URL,
+            status_code=status,
+            failure_kind="auth",
+            retryable=False,
+        )
+    if status == 429:
+        raise KhoaRateLimitError(
+            f"KHOA portal OpenAPI info {api_id} returned HTTP {status}: {text}",
+            endpoint=KHOA_OPENAPI_INFO_URL,
+            status_code=status,
+            failure_kind="rate_limit",
+            retryable=True,
+        )
     if 400 <= status < 500:
         raise KhoaRequestError(
             f"KHOA portal OpenAPI info {api_id} returned HTTP {status}: {text}",

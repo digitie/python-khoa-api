@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
+from urllib.parse import unquote
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
@@ -27,12 +29,16 @@ def strip_or_none(value: object) -> str | None:
 
 
 def normalize_service_key(value: object) -> str | None:
-    """복사/붙여넣기로 섞인 인증키 앞뒤 공백과 줄바꿈을 제거합니다."""
+    """복사/붙여넣기로 섞인 인증키 앞뒤 공백·줄바꿈을 제거하고 percent-encoding을 정규화합니다."""
 
     text = strip_or_none(value)
     if text is None:
         return None
     normalized = re.sub(r"\s+", "", text)
+    if not normalized:
+        return None
+    if "%" in normalized and re.search(r"%[0-9A-Fa-f]{2}", normalized):
+        normalized = unquote(normalized)
     return normalized or None
 
 
@@ -56,8 +62,14 @@ def to_int_or_none(value: object) -> int | None:
     if not text:
         return None
     try:
-        return int(float(text))
+        parsed = float(text)
     except ValueError:
+        return None
+    if not math.isfinite(parsed):
+        return None
+    try:
+        return int(parsed)
+    except (ValueError, OverflowError):
         return None
 
 
@@ -68,9 +80,10 @@ def to_float_or_none(value: object) -> float | None:
     if not text:
         return None
     try:
-        return float(text)
+        parsed = float(text)
     except ValueError:
         return None
+    return parsed if math.isfinite(parsed) else None
 
 
 def to_yyyymmdd(value: str | date | datetime | None, *, field: str) -> str | None:
@@ -86,7 +99,7 @@ def to_yyyymmdd(value: str | date | datetime | None, *, field: str) -> str | Non
         return value.strftime("%Y%m%d")
     text = str(value).strip()
     if len(text) == 10 and text[4] == "-" and text[7] == "-":
-        return text.replace("-", "")
+        text = text.replace("-", "")
     if len(text) != 8 or not text.isdigit():
         raise ValueError(f"{field} must be YYYYMMDD or YYYY-MM-DD")
     return text
