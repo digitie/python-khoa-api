@@ -9,11 +9,8 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
-from typing import TypeVar
 
 from .models import Page
-
-T = TypeVar("T")
 
 
 def validate_page_params(page_no: int, num_of_rows: int) -> None:
@@ -25,7 +22,7 @@ def validate_page_params(page_no: int, num_of_rows: int) -> None:
         raise ValueError("num_of_rows must be between 1 and 1000")
 
 
-async def apaginate(
+async def apaginate[T](
     fetch_page: Callable[[int], Awaitable[Page[T]]],
     *,
     start_page: int,
@@ -55,7 +52,7 @@ async def apaginate(
         next_page += 1
 
 
-async def apaginate_many(
+async def apaginate_many[T](
     fetch_page_batches: Iterable[Callable[[int], Awaitable[Page[T]]]],
     *,
     start_page: int,

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ._convert import KST, strip_or_none, to_datetime_or_none, to_float_or_none, to_int_or_none
 
-T = TypeVar("T")
 RawRecord = Mapping[str, Any]
 
 
@@ -342,7 +341,7 @@ class MarineIndexPlace(RequiredLocationFields):
     raw: dict[str, Any] = Field(default_factory=dict)
 
 
-class Page(KhoaModel, Generic[T]):
+class Page[T](KhoaModel):
     """KHOA 페이지네이션 응답의 한 페이지."""
 
     items: tuple[T, ...]
