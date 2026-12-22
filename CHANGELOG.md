@@ -33,6 +33,8 @@ DTO·raw·코드·시각·기존 오류 의미를 유지하며 네트워크 호�
 
 ## [Unreleased]
 
+- Python 기준을 3.12로 올렸다(`requires-python >=3.12`). 쓰는 앱이 모두 3.12다. CI도 3.12 하나로 돌린다. 공개 API와 해석 결과는 그대로다.
+
 ### TPS 제어 변경
 
 - 공통 `AsyncTokenBucket`으로 FIFO·취소·유한한 수치 검증·1 TPS 미만 설정을 지원한다.
